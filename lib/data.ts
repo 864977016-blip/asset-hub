@@ -52,6 +52,18 @@ export async function getStoreAssets(storeId: string): Promise<AssetDetail[]> {
   const assets = [...relationMany<any>(own.data).map(storeAssetDetail), ...relationMany<any>(shared.data).map(row => relationOne<any>(row.asset)).filter(Boolean).map(sharedAssetDetail)];
   return [...new Map(assets.map(asset => [asset.kind + ":" + asset.id, asset])).values()].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
 }
+export async function getUnclassifiedStoreAssets(storeId:string):Promise<AssetDetail[]> {
+  if (!isSupabaseConfigured()) return [];
+  const s=await createClient();
+  const assets:AssetDetail[]=[];
+  for(let offset=0;;offset+=500) {
+    const {data,error}=await readStoreQuery(select=>s.from("store_assets").select(select).eq("store_id",storeId).is("parent_product_id",null).order("id").range(offset,offset+499));
+    if(error)throw new Error("未归类素材读取失败，请重试。");
+    const rows=relationMany<any>(data);
+    assets.push(...rows.map(storeAssetDetail));
+    if(rows.length<500)return assets;
+  }
+}
 export async function getSharedAssets(): Promise<AssetDetail[]> {
   if (!isSupabaseConfigured()) return [];
   const s = await createClient();
