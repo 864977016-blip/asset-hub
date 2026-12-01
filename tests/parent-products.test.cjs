@@ -37,7 +37,7 @@ test('new migration statically preserves three tag pools, composite integrity, a
 });
 test('all asset walls keep natural ratios; parent detail excludes Shared category',()=>{
  const s=fs.readFileSync('components/asset-browser.tsx','utf8');assert.match(s,/memo\(function AssetWall/);assert.match(s,/return <div className="w-full min-w-0">/);assert.match(s,/className="asset-masonry"/);assert.match(s,/className="block h-auto w-full rounded-xl"/);assert.match(s,/asset-card group/);assert.ok(s.includes('parentOnly?[]'));assert.match(s,/item.kind!=="shared"/);assert.match(s,/bg-black\/55[\s\S]*?\{label\}/);assert.match(s,/options=\{parents\}/);assert.doesNotMatch(s,/h-48|<p className="p-4/);
- const p=fs.readFileSync('components/parent-product-browser.tsx','utf8');assert.match(p,/parents\.find\(parent=>parent\.id===activeParent\)/);assert.match(p,/删除父体不会删除其中的素材/);assert.match(p,/恢复自动封面/);
+ const p=fs.readFileSync('components/parent-product-browser.tsx','utf8');assert.match(p,/parents\.find\(parent=>parent\.id===activeParent\)/);assert.match(p,/仅删除父体，保留素材到未归类/);assert.match(p,/恢复自动封面/);
 });
 test('parent detail switches locally while preserving direct URLs and browser history',()=>{
  const source=fs.readFileSync('components/parent-product-browser.tsx','utf8');assert.match(source,/useState\(initialParent\?\?""\)/);assert.match(source,/addEventListener\("popstate"/);assert.match(source,/history\[replace\?"replaceState":"pushState"\]/);assert.match(source,/searchParams\.set\("parent",id\)/);assert.doesNotMatch(source,/useRouter|<Link/);
@@ -79,7 +79,7 @@ test('product tag editor stays admin-gated and parent collection cards are squar
 });
 test('store detail resolves parent product tags and parent selector keeps the tag hint in sync',()=>{
  const browser=fs.readFileSync('components/asset-browser.tsx','utf8'),selector=fs.readFileSync('components/parent-selector.tsx','utf8');
- assert.match(browser,/parents\?\.find\(value=>value\.id===item\.parentProductId\)\?\?item\.parentProduct/);assert.match(browser,/label="父体">\{parent\?\.name\|\|"未归类"\}/);assert.match(browser,/label="标签">\{parent\?\.tags\.map/);assert.doesNotMatch(browser,/store \? "上传时间"/);
+ assert.match(browser,/parents\?\.find\(value=>value\.id===item\.parentProductId\)\?\?item\.parentProduct/);assert.match(browser,/mode=parents&parent=\$\{encodeURIComponent\(item\.parentProductId\|\|"unclassified"\)\}/);assert.match(browser,/label="标签">\{parent\?\.tags\.map/);assert.doesNotMatch(browser,/store \? "上传时间"/);
  assert.match(selector,/value=\{value\} onChange=\{event=>setValue\(event\.target\.value\)\}/);assert.match(selector,/标签：\{active\?\.tags\?\.map/);assert.match(browser,/options=\{parents\} showTag/);
 });
 test('parent summaries use database count and cover rather than truncated client assets',async()=>{
