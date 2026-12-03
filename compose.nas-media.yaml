@@ -1,0 +1,11 @@
+services:
+  web:
+    environment:
+      FIREFLOAT_IMAGE_WRITE_BACKEND: ${FIREFLOAT_IMAGE_WRITE_BACKEND:-nas}
+      FIREFLOAT_NAS_MEDIA_DIR: /var/lib/firefloat/media
+    volumes:
+      - type: bind
+        source: ${FIREFLOAT_NAS_MEDIA_HOST_DIR:?Set the NAS media host directory}
+        target: /var/lib/firefloat/media
+        bind:
+          create_host_path: false

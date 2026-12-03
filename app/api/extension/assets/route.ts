@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath as invalidatePath } from "next/cache";
-import { uploadCollectedImage, removeObject } from "@/lib/r2";
+import { uploadCollectedImage, removeObject, assertStoredImageAvailable, isNasImageKey } from "@/lib/r2";
 import { createClient as cookieClient } from "@/lib/supabase/server";
 import { after } from "next/server";
 
@@ -18,7 +18,21 @@ export async function POST(request:Request) {
  const token=request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
  // Cookie uploads must come from the website; extension requests still require a verified bearer token.
  const website=!token;
- if(website&&request.headers.get("origin")!==new URL(request.url).origin)return json(401,"请登录火麦账号。");
+ if (website) {
+  const configured = process.env.FIREFLOAT_PUBLIC_ORIGIN;
+  let expected = new URL(request.url).origin;
+  if (configured) {
+   try {
+    const publicUrl = new URL(configured);
+    if (publicUrl.protocol !== "https:" || publicUrl.origin !== configured) throw new Error("Invalid public origin");
+    expected = publicUrl.origin;
+   } catch {
+    console.error("[image upload] Invalid FIREFLOAT_PUBLIC_ORIGIN");
+    return json(500, "网站上传地址配置有误，请联系管理员。");
+   }
+  }
+  if (request.headers.get("origin") !== expected) return json(401, "请登录火麦账号。");
+ }
  const s=website?await cookieClient():createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,{
   global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false}
  });
@@ -50,11 +64,13 @@ export async function POST(request:Request) {
  if(existing.data){
   if(existing.data.created_by!==user.id||(target==="store"&&"store_id" in existing.data&&existing.data.store_id!==storeId))return json(409,"图片保存标识已被使用。");
   const complete=target!=="inspiration"
-   ?await s.from("asset_files").select("id").eq(target==="store"?"store_asset_id":"shared_asset_id",id).eq("kind","image").maybeSingle()
-   :await s.from("inspirations").select("image_url").eq("id",id).single();
+   ?await s.from("asset_files").select("id,storage_key").eq(target==="store"?"store_asset_id":"shared_asset_id",id).eq("kind","image").maybeSingle()
+   :await s.from("inspirations").select("image_url,image_key").eq("id",id).single();
   if(complete.error)return json(500,"无法确认图片保存状态，请稍后重试。");
   if(target!=="inspiration"?!complete.data:!complete.data||!("image_url" in complete.data)||!complete.data.image_url)return json(409,"图片仍在保存中，请稍后重试。");
   if(target==="shared"){const ready=await s.from("shared_assets").select("preview_file_id").eq("id",id).single();if(ready.error||!ready.data?.preview_file_id)return json(409,"图片仍在保存中，请稍后重试。");}
+  const storedKey=complete.data&&("storage_key" in complete.data?complete.data.storage_key:"image_key" in complete.data?complete.data.image_key:null);
+  if(typeof storedKey==="string")try{await assertStoredImageAvailable(storedKey)}catch{return json(409,"图片文件暂不可用，请联系管理员核对保存状态。");}
   return Response.json({id,alreadySaved:true},{headers:{"Cache-Control":"private, no-store"}});
  }
  const check=async(table:string,values:string[],extra?:{store?:string;active?:boolean})=>{
@@ -139,8 +155,9 @@ export async function POST(request:Request) {
   return Response.json({id},{headers});
  }catch(error){
   console.error("[image upload] save failed",{requestId,stage});
-  if(created){const deleted=await s.from(table).delete().eq("id",id).eq("created_by",user.id);if(!deleted.error&&uploadedKey)await removeObject(uploadedKey).catch(()=>console.error("[image upload] R2 cleanup pending"));}
+  if(created&&!isNasImageKey(uploadedKey||"")){const deleted=await s.from(table).delete().eq("id",id).eq("created_by",user.id);if(!deleted.error&&uploadedKey)await removeObject(uploadedKey).catch(()=>console.error("[image upload] storage cleanup pending"));}
   if(error instanceof Error&&["无法识别图片文件","不支持此图片格式","图片不能超过 20MB"].includes(error.message))return json(400,error.message);
+  if(error instanceof Error&&["NAS 图片目录不可用，请联系管理员。","NAS 图片存储空间不足，请联系管理员。"].includes(error.message))return json(503,error.message);
   return json(500,stage==="image"?"图片处理失败，请检查图片后重试。":stage==="r2"?"图片存储服务上传失败，请重试。":"数据库保存失败，请重试。");
  }
 }

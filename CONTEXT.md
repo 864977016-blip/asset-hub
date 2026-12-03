@@ -25,3 +25,43 @@
 店铺素材详情的父体名称可跳转至素材实际所属店铺的父体详情。未归类也可点击，进入当前店铺的未归类页。此改动与批量字段补齐合并发布，无额外迁移。
 
 批量编辑上线前复核：人员与素材标签按每张素材的实际关联集合校验，回归测试覆盖等数量但错误标签并验证回滚。详情「未归类」链接进入当前素材所属店铺的未归类页。生产发布时预填已核实的 Session pooler 非敏感参数，仅交互读取一次密码，以事务提交、函数定义及执行权限为核验依据，不以业务表总数不变作为发布门槛。
+
+2026-12-01 发布：GitHub main 提交 8acffd1d285c936bb7f2907a0e838e3470e6092d，Vercel 提交状态 success。生产迁移日志为 COMMIT / VERIFIED，备份 SHA-256 复核一致。已有本地针对性测试 17 项、TypeScript 与生产构建通过。用户已完成人工线上验收，确认批量保存制作人员与素材标签、单张详情跳转父体与未归类均正常。本次任务已完成，详见 [发布归档](docs/batch-store-asset-fields-release.md)。
+
+## DS923+ 容器部署准备
+
+增加 amd64 Dockerfile、Compose、环境模板和群晖操作说明。保留既有 Supabase 与 R2，正式入口建议使用 DSM HTTPS 反向代理。容器构建、内存和真实上传待可用 Docker 环境验证。尚未连接 NAS，等待管理员授权。
+
+## DS923+ HTTPS 上传修复
+
+NAS 实测同源网页请求返回 401，Bearer 对照进入认证后返回 403。上传路由新增可选 FIREFLOAT_PUBLIC_ORIGIN 严格匹配，不读取转发头作为授权依据。未配置时保留原 request.url 判断。NAS 覆盖更新包基于已部署的 8acffd1，只修改上传 Origin 处理并同步 Compose 和环境模板。三个网页上传目标的接口回归通过，NAS 更新及真实上传仍待管理员验收。
+
+## NAS 正式部署验收
+
+管理员完成 DS923+ 部署、HTTPS 及反向代理。用户确认正式地址 https://192.168.110.188:13002 的登录、图像浏览及网页上传正常。Origin 修复已验收。火麦助手已切换 NAS 地址并重建。邮件回调及实际扩展上传仍待人工验证，详见 docs/synology-ds923-deploy.md。
+
+## NAS 迁移归档
+
+用户确认 DS923+ 正式站及 NAS 版火麦助手均通过实际使用验收，关闭 VPN 后可正常访问。Supabase Site URL、邮件确认和密码恢复回调已配置，已收到密码重置邮件，保留邮件链接方式。员工包位于仓库外 D:/火麦项目资料/员工安装包/firefloat-employee-delivery-20261202/火麦员工安装包.zip，已校验 16 个文件及 NAS 目标。管理员更新流程见 docs/synology-ds923-deploy.md。
+
+## NAS 新图片存储本地实现
+
+新增可选 NAS 写入及按存储键双读。继续使用现有认证、压缩、文件字段及无引用清理队列。NAS 文件挂载与旧 R2 共存，公开地址及插件接口无变化。正式切换结果及尚待验证事项见下文。未知结果保留供对账，无自动清理孤立正式文件。
+
+## 本机资料归档
+
+后续交付统一写入 D:/火麦项目资料，使用「员工安装包」「NAS部署」「证书资料」「存储升级」「历史发布」「数据库备份」分类。已将员工包、首次 NAS 部署包及 11 月 4 日迁移包同卷移动到对应分类。证书资料、Origin 补丁和存储候选包已按分类同卷归档。CA 私钥目录和 ACL 保持原位。测试依赖、数据库备份工具和三个 Git 工作树仍保留原路径。数据库备份未来写入受限的分类目录。
+NAS 纯存储验收脚本已去掉 CFS NanoCPUs，按 Docker 能力启用 CPU 相对权重和单核亲和，并保留进程 CPU 时间、内存、进程数及文件大小限制。用户确认 NAS 实机返回 STORAGE_PROBE_VERIFIED。群晖报告不支持 PIDs limit，该限制未生效。
+
+已归档的后续操作路径：
+- NAS Origin 补丁：D:/火麦项目资料/NAS部署/firefloat-nas-origin-update
+- 局域网 HTTPS：D:/火麦项目资料/证书资料/firefloat-lan-https-20261202（DSM-admin 仅管理员）
+- 存储切换与验收脚本：D:/火麦项目资料/存储升级/firefloat-nas-storage-candidate/operations
+
+NAS 上已经上传的脚本路径和正在运行的容器不变。CA 私钥仅存于独立受限目录，禁止给普通员工或对外分发。
+
+用户确认生产只读核验四项 NAS 键冲突计数均为 0。独立 NAS 文件系统验收已完成，真实业务双读、网页/扩展上传与回退仍待验收。正式切换未执行。备份、影响、操作及回退见 D:/火麦项目资料/存储升级/firefloat-nas-storage-candidate/operations/正式切换操作单.md。
+
+## NAS 图片存储正式切换
+
+2026-12-02 完成切换。用户确认网站三类素材上传与现有火麦助手均正常，并在 NAS 看到 inspirations、stores、shared 新文件。旧 R2 继续读。部署目录 /volume1/docker/firefloat-storage-release/firefloat，媒体目录 /volume1/firefloat-media。正式数据库归档位于 D:/火麦项目资料/数据库备份/nas-cutover-20261202-140347-119/production.dump，本地复核 SHA-256 一致。权限、异常重试、完整清理和联合恢复尚未生产专项验证。[OpenSpec 归档](openspec/changes/archive/2026-12-02-nas-image-storage/acceptance.md)

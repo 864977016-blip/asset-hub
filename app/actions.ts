@@ -24,7 +24,7 @@ export async function setStoreLogo(id:string,form:FormData){
  if(error){
   console.error("[store logo] save failed",error);
   // Only a confirmed database rollback permits compensation. Unknown outcomes retain the object.
-  if(/^(22|23|42|P000)/.test(error.code||""))await removeObject(image.key).catch(e=>console.error("[store logo] compensation pending",{key:image.key,error:e}));
+  if(/^(22|23|42|P000)/.test(error.code||""))await removeObject(image.key,{uncommitted:true}).catch(e=>console.error("[store logo] compensation pending",{key:image.key,error:e}));
   throw new Error("保存失败，请稍后重试。");
  }
  refreshStoreViews();await drainCleanup();
@@ -69,10 +69,10 @@ export async function uploadStoreAsset(storeId:string, form:FormData) {
  const {data:asset,error}=await s.from("store_assets").insert({store_id:storeId,parent_product_id:parentProductId,title:fallbackTitle,description:String(form.get("description")||""),asset_category:category,created_by:user.id}).select("id").single();if(error||!asset)throw new Error(error?.message||"无法创建素材");
  let uploadedKey:string|null=null;try{
   const image=await optimizeAndUploadImage(file,`stores/${storeId}/assets`);uploadedKey=image.key;
-  const {error:fileError}=await s.from("asset_files").insert({store_asset_id:asset.id,original_name:image.originalName,storage_key:image.key,mime_type:image.mimeType,size_bytes:image.sizeBytes,width:image.width,height:image.height,kind:"image",created_by:user.id});if(fileError){await removeObject(image.key);throw new Error(fileError.message)}
+  const {error:fileError}=await s.from("asset_files").insert({store_asset_id:asset.id,original_name:image.originalName,storage_key:image.key,mime_type:image.mimeType,size_bytes:image.sizeBytes,width:image.width,height:image.height,kind:"image",created_by:user.id});if(fileError){await removeObject(image.key,{uncommitted:true});throw new Error(fileError.message)}
   await Promise.all([insertRelations(s,"store_asset_production_people","store_asset_id",asset.id,"production_person_id",personIds),insertRelations(s,"store_asset_tags","store_asset_id",asset.id,"tag_id",tagIds)]);
   recordActivityAfter(s,user.id,"store_asset",asset.id,"store_asset_created");revalidatePath(`/stores/${storeId}`);revalidatePath("/stores");revalidatePath("/workstations/people/[id]","page");revalidatePath("/");
- }catch(e){const {error:cleanupError}=await s.from("store_assets").delete().eq("id",asset.id);if(!cleanupError&&uploadedKey)await removeObject(uploadedKey).catch(()=>{});throw e}
+ }catch(e){const {error:cleanupError}=await s.from("store_assets").delete().eq("id",asset.id);if(!cleanupError&&uploadedKey)await removeObject(uploadedKey,{uncommitted:true}).catch(()=>{});throw e}
 }
 export async function createInspiration(form: FormData) {
   const { s, user } = await userClient();
@@ -92,7 +92,7 @@ export async function createInspiration(form: FormData) {
     recordActivityAfter(s, user.id, "inspiration", data.id, "inspiration_created");
   } catch (reason) {
     const cleanup = inspirationId ? await s.from("inspirations").delete().eq("id", inspirationId) : { error: null };
-    if (!cleanup.error) await removeObject(image.key).catch(() => {});
+    if (!cleanup.error) await removeObject(image.key,{uncommitted:true}).catch(() => {});
     throw reason;
   }
   revalidatePath("/library"); revalidatePath("/");
@@ -217,12 +217,12 @@ export async function createSharedAsset(form:FormData) {
  mark("4. Asset row created");
  let uploadedKey:string|null=null;try{
   const image=await optimizeAndUploadImage(file,"shared",stage=>mark(stage==="file-read"?"5. File read complete":stage==="sharp"?"6. Sharp complete":"7. R2 upload complete"));uploadedKey=image.key;
-  const {data:fileRow,error:fileError}=await s.from("asset_files").insert({shared_asset_id:asset.id,original_name:image.originalName,storage_key:image.key,mime_type:image.mimeType,size_bytes:image.sizeBytes,width:image.width,height:image.height,kind:"image",created_by:user.id}).select("id").single();if(fileError||!fileRow){await removeObject(image.key);throw new Error(fileError?.message||"无法保存图片")}
+  const {data:fileRow,error:fileError}=await s.from("asset_files").insert({shared_asset_id:asset.id,original_name:image.originalName,storage_key:image.key,mime_type:image.mimeType,size_bytes:image.sizeBytes,width:image.width,height:image.height,kind:"image",created_by:user.id}).select("id").single();if(fileError||!fileRow){await removeObject(image.key,{uncommitted:true});throw new Error(fileError?.message||"无法保存图片")}
   mark("8. asset_files row created");
   const {error:previewError}=await s.from("shared_assets").update({preview_file_id:fileRow.id}).eq("id",asset.id);if(previewError)throw new Error(previewError.message);
   await Promise.all([insertRelations(s,"shared_asset_stores","shared_asset_id",asset.id,"store_id",storeIds),insertRelations(s,"shared_asset_production_people","shared_asset_id",asset.id,"production_person_id",personIds)]);
   mark("9. Asset associations created");
   recordActivityAfter(s,user.id,"shared_asset",asset.id,"shared_asset_created");revalidatePath("/shared");revalidatePath("/stores");for(const id of storeIds)revalidatePath(`/stores/${id}`);revalidatePath("/workstations/people/[id]","page");revalidatePath("/");mark("10. Revalidation scheduled");
   mark("11. Before Server Action return");return {id:asset.id,requestId};
- }catch(e){const {error:cleanupError}=await s.from("shared_assets").delete().eq("id",asset.id);if(!cleanupError&&uploadedKey)await removeObject(uploadedKey).catch(()=>{});throw e}
+ }catch(e){const {error:cleanupError}=await s.from("shared_assets").delete().eq("id",asset.id);if(!cleanupError&&uploadedKey)await removeObject(uploadedKey,{uncommitted:true}).catch(()=>{});throw e}
 }

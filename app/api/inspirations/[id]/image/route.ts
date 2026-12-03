@@ -13,7 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!inspiration) return new NextResponse("Not found", { status: 404 });
   try {
     const object = await readObject(inspiration.image_key);
-    return new NextResponse(object.bytes.buffer as ArrayBuffer, { headers: { "Content-Type": object.contentType, "Cache-Control": "private, no-store" } });
+    return new NextResponse(Uint8Array.from(object.bytes).buffer, { headers: { "Content-Type": object.contentType, "Cache-Control": "private, no-store" } });
   } catch {
     return new NextResponse("Not found", { status: 404 });
   }
